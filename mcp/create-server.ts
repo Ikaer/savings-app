@@ -29,6 +29,8 @@ export const SERVER_INSTRUCTIONS =
     'own currency (EUR throughout). ' +
     'Values flagged `isEstimated` are projected forward from the last recorded balance by simple ' +
     'linear interpolation of the configured annual rate — not compounded, and not observed. ' +
+    'For PEL and Livret A, whose interest is credited only on Dec 31, the accrual runs from Jan 1 ' +
+    "of the anchoring balance's year, since a mid-year balance excludes that year's interest. " +
     '`lastUpdated` is the date of that anchoring balance, so its age is how stale the estimate is; ' +
     'quote that age whenever the estimate carries the answer. ' +
     'Read zeros defensively: this tracker has no distinct representation for "unknown", so a 0 ' +

@@ -59,7 +59,7 @@ config/automated-tasks-history.json # last 100 cron executions
 `AccountType` is a discriminated union. Each account carries an optional typed `config` (`PEAConfig`, `PELConfig`, etc.). Valuation is dispatched in `getAccountValuation()` (`savings.ts`) to a per-type `valuateXxx` function:
 - **PEA** — live market prices × positions derived from transactions; real gain/loss.
 - **CompteCourant** — latest balance snapshot, no gain.
-- **PEL / LivretA** — compound the latest balance forward by a fractional-year rate (PEL applies a tax regime based on opening date/age; LivretA is tax-free). Marked `isEstimated`.
+- **PEL / LivretA** — project the latest balance forward by a fractional-year rate counted from Jan 1 of its year (interest is credited on Dec 31, so a mid-year balance excludes it; assumes no deposits during the year) (PEL applies a tax regime based on opening date/age; LivretA is tax-free). Marked `isEstimated`.
 - **AssuranceVie** — latest balance projected at `last_annual_yield` (linear, like PEL/LivretA), plus the monthly premiums paid since. `totalContributed` is reconstructed from `opening_date` + `monthly_contribution` (there is no ledger for this type), so the contributed/gain split is an estimate. Marked `isEstimated`.
 - **Intéressement** — sum of per-deposit current values.
 

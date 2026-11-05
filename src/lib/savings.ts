@@ -489,6 +489,16 @@ function yearsBetween(a: string, b: string): number {
 }
 
 /**
+ * Start of the interest accrual for an annually-credited account (PEL, Livret A): Jan 1 of the
+ * snapshot's year. Interest is only credited on Dec 31, so a balance recorded mid-year never
+ * includes the current year's interest — accruing from the snapshot date would wipe the interest
+ * already earned every time an unchanged balance is recorded. Assumes no deposits during the year.
+ */
+function accrualStartDate(balanceDate: string): string {
+    return `${balanceDate.slice(0, 4)}-01-01`;
+}
+
+/**
  * Valuate a PEA account using live market prices.
  * This calls the existing getAccountSummary logic.
  */
@@ -567,7 +577,7 @@ function valuateInteressement(account: SavingsAccount): AccountValuation {
 }
 
 /**
- * Valuate PEL — compound interest from last known balance.
+ * Valuate PEL — year-to-date interest on the last known balance.
  */
 function valuatePEL(account: SavingsAccount): AccountValuation {
     const config = account.config as PELConfig | undefined;
@@ -588,7 +598,7 @@ function valuatePEL(account: SavingsAccount): AccountValuation {
     }
 
     const today = new Date().toISOString().split('T')[0];
-    const fractionOfYear = daysBetween(latest.date, today) / 365;
+    const fractionOfYear = daysBetween(accrualStartDate(latest.date), today) / 365;
 
     // Tax regime
     const openingDate = config.opening_date;
@@ -597,7 +607,7 @@ function valuatePEL(account: SavingsAccount): AccountValuation {
     const taxRate = openedBefore2018 && accountAgeYears < 12 ? 0.172 : 0.30;
     const netRate = config.gross_rate * (1 - taxRate);
 
-    // Linear interpolation for partial year since interest is credited annually
+    // Linear interpolation for the year to date, since interest is credited annually
     const estimatedValue = latest.balance * (1 + netRate * fractionOfYear);
 
     // Total contributed: use oldest balance if available, otherwise current balance
@@ -622,7 +632,7 @@ function valuatePEL(account: SavingsAccount): AccountValuation {
 }
 
 /**
- * Valuate Livret A — tax-free interest from last known balance.
+ * Valuate Livret A — tax-free year-to-date interest on the last known balance.
  */
 function valuateLivretA(account: SavingsAccount): AccountValuation {
     const config = account.config as LivretAConfig | undefined;
@@ -643,7 +653,7 @@ function valuateLivretA(account: SavingsAccount): AccountValuation {
     }
 
     const today = new Date().toISOString().split('T')[0];
-    const fractionOfYear = daysBetween(latest.date, today) / 365;
+    const fractionOfYear = daysBetween(accrualStartDate(latest.date), today) / 365;
 
     // Livret A is tax-free — rate is already net
     const estimatedValue = latest.balance * (1 + config.current_rate * fractionOfYear);

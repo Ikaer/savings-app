@@ -55,7 +55,9 @@ Also exposed as a resource: `savings://accounts`.
   descriptions so an LLM consumer does not report them as exact. Keep the two in
   sync when the maths changes:
   - `isEstimated` projections are **linear**, not compounded:
-    `balance * (1 + rate * fractionOfYear)`. `lastUpdated` is the anchoring
+    `balance * (1 + rate * fractionOfYear)`. For PEL and Livret A the fraction
+    runs from Jan 1 of the snapshot's year (interest is credited on Dec 31, so a
+    mid-year balance excludes it). `lastUpdated` is the anchoring
     snapshot's date, so its age is the estimate's staleness.
   - **Zero doubles as "unknown".** `calculateXIRR` returns `0` when the solver
     fails, `calculateCurrentYearXIRR` returns `0` with no prior-year anchor, and
