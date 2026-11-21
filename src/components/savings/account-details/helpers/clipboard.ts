@@ -1,5 +1,6 @@
 import { SavingsAccount, Transaction } from '@/models/savings';
 import { AnnualOverviewRow } from '../types';
+import { getPeriodReturn, periodReturnLabel } from './periodReturn';
 import { SavingsAccountData } from '@/hooks/savings/useSavingsAccountData';
 
 interface BuildClipboardTextParams {
@@ -27,7 +28,8 @@ export function buildClipboardText({
   lines.push(`- Current Value: ${formatCurrency(data.summary.currentValue)}`);
   lines.push(`- Total Invested: ${formatCurrency(data.summary.totalInvested)}`);
   lines.push(`- Total Gain/Loss: ${data.summary.totalGainLoss >= 0 ? '+' : ''}${formatCurrency(data.summary.totalGainLoss)}`);
-  lines.push(`- XIRR (Annualized): ${data.summary.xirr >= 0 ? '+' : ''}${formatPercent(data.summary.xirr * 100)}`);
+  const periodReturn = getPeriodReturn(data.summary);
+  lines.push(`- ${periodReturnLabel(periodReturn)}: ${periodReturn.rate >= 0 ? '+' : ''}${formatPercent(periodReturn.rate * 100)}`);
   lines.push('');
   lines.push('Annual Overview');
   if (annualOverviewRows.length === 0) {

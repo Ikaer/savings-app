@@ -2,6 +2,7 @@ import React from 'react';
 import { Card } from '@/components/shared';
 import styles from './KpiStrip.module.css';
 import { AccountSummary } from '@/models/savings';
+import { getPeriodReturn, periodReturnLabel } from './helpers/periodReturn';
 
 interface KpiStripProps {
   summary: AccountSummary;
@@ -13,7 +14,11 @@ interface KpiStripProps {
 
 export default function KpiStrip({ summary, isPea, formatCurrency, formatPercent }: KpiStripProps) {
   const gainClass = summary.totalGainLoss >= 0 ? styles.positive : styles.negative;
-  const xirrClass = summary.xirr >= 0 ? styles.positive : styles.negative;
+  const periodReturn = getPeriodReturn(summary);
+  const xirrClass = periodReturn.rate >= 0 ? styles.positive : styles.negative;
+  const xirrTooltip = periodReturn.annualized
+    ? 'Money-weighted return per year, counting each purchase from its own date. Includes unrealized gains.'
+    : 'Money-weighted return over the period, not annualized: under a year of history, annualizing would extrapolate a few months. Includes unrealized gains.';
 
   // A negative derived cash balance is impossible in reality — it only means deposits weren't
   // fully recorded. Floor the headline at 0; the component breakdown lives in the tooltip.
@@ -51,8 +56,10 @@ export default function KpiStrip({ summary, isPea, formatCurrency, formatPercent
           </span>
         </div>
         <div className={styles.item}>
-          <span className={styles.label}>XIRR (Annualized)</span>
-          <span className={`${styles.value} ${xirrClass}`}>{formatPercent(summary.xirr * 100)}</span>
+          <span className={styles.label}>{periodReturnLabel(periodReturn)}</span>
+          <span className={`${styles.value} ${xirrClass}`} title={xirrTooltip}>
+            {periodReturn.rate >= 0 ? '+' : ''}{formatPercent(periodReturn.rate * 100)}
+          </span>
         </div>
         {cash && (
           <div className={styles.item}>

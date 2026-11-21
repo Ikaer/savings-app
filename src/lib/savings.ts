@@ -160,8 +160,13 @@ export function deleteTransaction(accountId: string, transactionId: string): boo
 /**
  * Calculate positions and aggregation for an account
  */
-export function calculateAccountPositions(accountId: string, currentPrices: Record<string, number>): AssetPosition[] {
-    const transactions = getTransactions(accountId);
+export function calculateAccountPositions(
+    accountId: string,
+    currentPrices: Record<string, number>,
+    /** YYYY-MM-DD — replay the ledger only up to this date (inclusive). Defaults to the whole ledger. */
+    asOfDate?: string
+): AssetPosition[] {
+    const transactions = getTransactions(accountId).filter(t => !asOfDate || t.date <= asOfDate);
     const positionsMap: Record<string, AssetPosition> = {};
 
     for (const t of transactions) {
@@ -372,7 +377,7 @@ import xirr from 'xirr';
 /**
  * Calculate XIRR
  */
-export function calculateXIRR(transactions: Transaction[], currentValue: number): number {
+export function calculateXIRR(transactions: Transaction[], currentValue: number, asOf: Date = new Date()): number {
     if (transactions.length === 0) return 0;
 
     // XIRR is intentionally stock-only: only Buy/Sell are cashflows and the terminal value is the
@@ -384,10 +389,10 @@ export function calculateXIRR(transactions: Transaction[], currentValue: number)
             when: new Date(t.date)
         }));
 
-    // Add the terminal value (current value of the portfolio) as a positive cashflow today
+    // Add the terminal value (current value of the portfolio) as a positive cashflow at `asOf`
     cashflows.push({
         amount: currentValue,
-        when: new Date()
+        when: asOf
     });
 
     try {
@@ -402,11 +407,11 @@ export function calculateXIRR(transactions: Transaction[], currentValue: number)
 /**
  * Calculate current year XIRR for an account
  */
-export function calculateCurrentYearXIRR(accountId: string, currentValue: number): number {
+export function calculateCurrentYearXIRR(accountId: string, currentValue: number, asOf: Date = new Date()): number {
     const transactions = getTransactions(accountId);
     if (transactions.length === 0) return 0;
 
-    const now = new Date();
+    const now = new Date(asOf);
     const year = now.getFullYear();
     const startDate = new Date(year, 0, 1);
     const endDate = new Date(now.setHours(0, 0, 0, 0));
@@ -457,13 +462,19 @@ export function getAccountSummary(accountId: string, currentPrices: Record<strin
 
     const transactions = getTransactions(accountId);
     const xirr = calculateXIRR(transactions, currentValueSum);
+    // Same Buy/Sell filter as calculateXIRR, so the date marks the start of the period it covers.
+    const xirrStartDate = transactions
+        .filter(t => t.type === 'Buy' || t.type === 'Sell')
+        .map(t => t.date)
+        .sort()[0];
 
     const summary: AccountSummary = {
         accountId,
         totalInvested,
         currentValue: currentValueSum,
         totalGainLoss,
-        xirr
+        xirr,
+        ...(xirrStartDate ? { xirrStartDate } : {})
     };
 
     // PEA carries a cash balance and dividend income alongside the stock-only figures above.
@@ -911,6 +922,8 @@ export interface HistoricalAccountRecord {
     totalGainLoss: number;
     xirr: number;
     currentYearXirr: number;
+    /** Reconstructed after the fact from the ledger + historical closes, not snapshotted by the cron. */
+    backfilled?: boolean;
 }
 
 export interface HistoricalWealthRecord {

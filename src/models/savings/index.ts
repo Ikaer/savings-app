@@ -139,6 +139,8 @@ export interface AccountSummary {
     currentValue: number;
     totalGainLoss: number;
     xirr: number;
+    /** Date (YYYY-MM-DD) of the first Buy/Sell cashflow — the start of the period `xirr` covers. */
+    xirrStartDate?: string;
     /** PEA only — uninvested cash sitting in the plan (dividends + un-spent deposits + trade proceeds). */
     cash?: CashSummary;
     /** PEA only — dividend income breakdown. */
