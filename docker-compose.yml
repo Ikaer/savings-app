@@ -1,9 +1,10 @@
-version: '3.8'
-
 services:
   savings-tracker:
     image: savings-tracker:${BUILD_VERSION:-latest}
-    build: 
+    # Rebuild on every deploy, so a plain "Pull and redeploy" ships the new
+    # commit without bumping BUILD_VERSION (an existing tag is otherwise reused).
+    pull_policy: build
+    build:
       context: .
       args:
         - BUILD_DATE=2025-07-14-v4
@@ -16,7 +17,10 @@ services:
       - NODE_ENV=production
       - DATA_PATH=/app/data
       - LOGS_PATH=/app/logs
-      - CRON_SECRET=mysecretcronjobkey # Change this in production
+      # Set in the stack's variables (Portainer), never committed here. `:?`
+      # fails the deploy when it is missing: an empty CRON_SECRET would make the
+      # cron endpoints skip their auth check altogether.
+      - CRON_SECRET=${CRON_SECRET:?set CRON_SECRET in the stack variables}
     restart: unless-stopped
     container_name: savings-tracker
     user: "0:0"
@@ -25,7 +29,30 @@ services:
     image: alpine:latest
     depends_on:
       - savings-tracker
-    command: >
-      sh -c "apk add --no-cache curl && printf '0 2 * * * curl -X POST -H \"Authorization: Bearer mysecretcronjobkey\" -H \"Content-Type: application/json\" -d \"{\\\"origin\\\":\\\"docker cron job\\\"}\" http://savings-tracker:3000/api/actions/perform-automated-tasks\n' > /etc/crontabs/root && crond -f -d 8"
+    environment:
+      # Same substitution as the app above, so the two cannot drift.
+      - CRON_SECRET=${CRON_SECRET:?set CRON_SECRET in the stack variables}
+    # The secret reaches the job through a file, never through the crontab or a
+    # printf FORMAT string, so any character in it stays literal. `$$` is
+    # compose's escape for a literal `$`.
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        apk add --no-cache curl
+        printf '%s' "$$CRON_SECRET" > /run/cron_secret
+        chmod 600 /run/cron_secret
+        cat > /usr/local/bin/savings-cron <<'SCRIPT'
+        #!/bin/sh
+        exec curl -sS -X POST \
+          -H "Authorization: Bearer $$(cat /run/cron_secret)" \
+          -H "Content-Type: application/json" \
+          -d '{"origin":"docker cron job"}' \
+          http://savings-tracker:3000/api/actions/perform-automated-tasks
+        SCRIPT
+        chmod +x /usr/local/bin/savings-cron
+        echo '0 2 * * * /usr/local/bin/savings-cron' > /etc/crontabs/root
+        exec crond -f -d 8
     restart: unless-stopped
     container_name: savings-tracker-cron
