@@ -21,16 +21,14 @@ npm run build
 
 ## Docker Deployment
 
-1. Make sure the data directories exist on your NAS:
-```bash
-mkdir -p /volume4/root4/AppData/SavingsTracker/data
-mkdir -p /volume4/root4/AppData/SavingsTracker/logs
-```
+The image is built by GitHub (`.github/workflows/image.yml`, on every push to `main`) as the
+private `ghcr.io/ikaer/savings-app`; the workflow then force-pushes the branch `deploy`, where
+`docker-compose.yml` is pinned to that image. On the NUC, a Portainer Git stack follows
+`refs/heads/deploy` with polling on its Git source, so a push goes live a few minutes later with no
+click. Portainer cannot build on the NUC: never put `build:` back in the compose file.
 
-2. Build and run:
-```bash
-docker-compose up -d
-```
+Stack variables: `CRON_SECRET`, `DATA_DIR=/srv/docker/savings-tracker/data` and
+`LOGS_DIR=/srv/docker/savings-tracker/logs` (copied nightly to the Syno by `nuc-backup`).
 
 ## Project Structure
 
