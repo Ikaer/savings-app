@@ -121,7 +121,7 @@ try {
 ## Environment & Deployment
 
 ### Docker Configuration
-- Multi-stage build with Node.js 18-alpine
+- Multi-stage build with Node.js 22-alpine
 - Port mapping: 12351:3000
 - Volume mounts for data persistence
 
