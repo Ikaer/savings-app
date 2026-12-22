@@ -30,12 +30,14 @@ export const SERVER_INSTRUCTIONS =
     'Values flagged `isEstimated` are projected forward from the last recorded balance by simple ' +
     'linear interpolation of the configured annual rate — not compounded, and not observed. ' +
     'For PEL and Livret A, whose interest is credited only on Dec 31, the accrual runs from Jan 1 ' +
-    "of the anchoring balance's year, since a mid-year balance excludes that year's interest. " +
+    "of the anchoring balance's year, since a mid-year balance excludes that year's interest (one " +
+    'dated Dec 31 is taken to include it and accrues from the next day). ' +
     '`lastUpdated` is the date of that anchoring balance, so its age is how stale the estimate is; ' +
     'quote that age whenever the estimate carries the answer. ' +
-    'Read zeros defensively: this tracker has no distinct representation for "unknown", so a 0 ' +
-    'gain, a 0 cost basis or a 0 XIRR can mean the quantity was not computable rather than ' +
-    'genuinely zero. Prefer saying a figure is unavailable over reporting a confident 0. ' +
+    'A null XIRR means it could not be computed; a 0 XIRR is a real flat return, except in history ' +
+    'snapshots taken before 2026-12-22. Read the other zeros defensively: a 0 gain or a 0 cost ' +
+    'basis can mean the quantity was not computable rather than genuinely zero, and an empty ' +
+    '`lastUpdated` means no balance was ever recorded, so the 0 value is unknown. Prefer saying a figure is unavailable over reporting a confident 0. ' +
     'This server never writes: it cannot add transactions, record balances or trigger snapshots.';
 
 export function createSavingsMcpServer(): McpServer {

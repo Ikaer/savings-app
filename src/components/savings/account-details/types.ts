@@ -7,8 +7,8 @@ export interface HistoricalAccountRecord {
   totalInvested: number;
   currentValue: number;
   totalGainLoss: number;
-  xirr: number;
-  currentYearXirr: number;
+  xirr: number | null;
+  currentYearXirr: number | null;
 }
 
 export interface HistoricalAssetRecord {
@@ -37,8 +37,8 @@ export interface HistoryMetricPoint {
   totalInvested: number;
   currentValue: number;
   totalGainLoss: number;
-  xirr: number;
-  currentYearXirr: number;
+  xirr: number | null;
+  currentYearXirr: number | null;
 }
 
 export interface GainLossForecastPoint {

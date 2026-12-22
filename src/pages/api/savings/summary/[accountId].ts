@@ -46,7 +46,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
                 totalInvested: valuation.totalContributed,
                 currentValue: valuation.currentValue,
                 totalGainLoss: valuation.totalGainLoss,
-                xirr: 0,
+                xirr: null, // no ledger of cashflows for these types
             },
             positions: [],
             valuation,

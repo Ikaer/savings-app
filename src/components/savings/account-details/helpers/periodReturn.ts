@@ -3,8 +3,8 @@ import { AccountSummary } from '@/models/savings';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface PeriodReturn {
-  /** Rate as a fraction (0.1 = 10%): annualized XIRR, or cumulative return when `annualized` is false. */
-  rate: number;
+  /** Rate as a fraction (0.1 = 10%): annualized XIRR, or cumulative return when `annualized` is false. Null when not computable. */
+  rate: number | null;
   /** False when the period is shorter than a year: annualizing it would extrapolate a few months. */
   annualized: boolean;
   /** dd/mm/yyyy start of the period, when known. */
@@ -34,7 +34,14 @@ export function getPeriodReturn(summary: AccountSummary, now: Date = new Date())
     return { rate: summary.xirr, annualized: true, since };
   }
 
+  if (summary.xirr === null) return { rate: null, annualized: false, since };
+
   return { rate: Math.pow(1 + summary.xirr, days / 365) - 1, annualized: false, since };
+}
+
+/** "+4.20%", or "—" when the return is not computable. */
+export function formatReturn(rate: number | null, formatPercent: (val: number) => string): string {
+  return rate === null ? '—' : `${rate >= 0 ? '+' : ''}${formatPercent(rate * 100)}`;
 }
 
 /** "XIRR (annualized, since 06/06/2025)" or "Return (since 11/02/2026)". */

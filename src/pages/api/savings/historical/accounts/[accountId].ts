@@ -10,8 +10,8 @@ interface HistoricalAccountRecord {
   totalInvested: number;
   currentValue: number;
   totalGainLoss: number;
-  xirr: number;
-  currentYearXirr: number;
+  xirr: number | null;
+  currentYearXirr: number | null;
 }
 
 const DATA_PATH = process.env.DATA_PATH || '/app/data';

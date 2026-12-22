@@ -16,8 +16,8 @@ export default function handler(req: NextApiRequest, res: NextApiResponse) {
 
     if (req.method === 'PUT') {
         const payload = req.body as AnnualAccountValue;
-        if (!payload?.year || payload.endValue === undefined) {
-            return res.status(400).json({ error: 'Missing year or end value' });
+        if (!Number.isInteger(payload?.year) || !Number.isFinite(payload.endValue)) {
+            return res.status(400).json({ error: 'Missing or invalid year or end value' });
         }
 
         const values = getAnnualAccountValues(accountId);

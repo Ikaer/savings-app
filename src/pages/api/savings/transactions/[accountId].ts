@@ -1,17 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
 import { getTransactions, addTransaction, updateTransaction, deleteTransaction } from '@/lib/savings';
-import { Transaction, CASH_ONLY_TRANSACTION_TYPES } from '@/models/savings';
-
-/** Cash-only transactions (Deposit/Withdrawal) move cash without an asset, so they carry no ticker. */
-function isValidTransaction(transaction: Transaction): boolean {
-    if (!transaction.id) {
-        return false;
-    }
-    if (CASH_ONLY_TRANSACTION_TYPES.includes(transaction.type)) {
-        return true;
-    }
-    return !!transaction.ticker;
-}
+import { transactionError } from '@/lib/validation';
+import { Transaction } from '@/models/savings';
 
 export default function handler(req: NextApiRequest, res: NextApiResponse) {
     const { accountId } = req.query;
@@ -27,8 +17,12 @@ export default function handler(req: NextApiRequest, res: NextApiResponse) {
 
     if (req.method === 'POST') {
         const transaction: Transaction = req.body;
-        if (!isValidTransaction(transaction)) {
-            return res.status(400).json({ error: 'Missing transaction data' });
+        const invalid = transactionError(transaction);
+        if (invalid) {
+            return res.status(400).json({ error: invalid });
+        }
+        if (getTransactions(accountId).some(t => t.id === transaction.id)) {
+            return res.status(409).json({ error: 'Transaction already recorded' });
         }
 
         const success = addTransaction(accountId, transaction);
@@ -41,8 +35,9 @@ export default function handler(req: NextApiRequest, res: NextApiResponse) {
 
     if (req.method === 'PUT') {
         const transaction: Transaction = req.body;
-        if (!isValidTransaction(transaction)) {
-            return res.status(400).json({ error: 'Missing transaction data' });
+        const invalid = transactionError(transaction);
+        if (invalid) {
+            return res.status(400).json({ error: invalid });
         }
 
         const success = updateTransaction(accountId, transaction);

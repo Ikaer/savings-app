@@ -21,6 +21,7 @@ import {
     InteressementConfig,
 } from '@/models/savings';
 import { readJsonFile, writeJsonFile, ensureDirectoryExists } from './data';
+import { solveXirr } from './xirr';
 
 const DATA_PATH = process.env.DATA_PATH || '/app/data';
 const ACCOUNTS_FILE = path.join(DATA_PATH, 'accounts.json');
@@ -157,16 +158,17 @@ export function deleteTransaction(accountId: string, transactionId: string): boo
     return saveTransactions(accountId, filtered);
 }
 
+/** Under this, a quantity is floating-point residue (0.1 + 0.2 − 0.3), not a holding. */
+const QUANTITY_EPSILON = 1e-9;
+
 /**
- * Calculate positions and aggregation for an account
+ * Replay the ledger into the positions still held, not priced yet. In date order, not file order:
+ * a transaction recorded late is appended at the end of the file. Same-day lines keep file order.
  */
-export function calculateAccountPositions(
-    accountId: string,
-    currentPrices: Record<string, number>,
-    /** YYYY-MM-DD — replay the ledger only up to this date (inclusive). Defaults to the whole ledger. */
-    asOfDate?: string
-): AssetPosition[] {
-    const transactions = getTransactions(accountId).filter(t => !asOfDate || t.date <= asOfDate);
+function replayPositions(accountId: string, asOfDate?: string): AssetPosition[] {
+    const transactions = getTransactions(accountId)
+        .filter(t => !asOfDate || t.date <= asOfDate)
+        .sort((a, b) => a.date.localeCompare(b.date));
     const positionsMap: Record<string, AssetPosition> = {};
 
     for (const t of transactions) {
@@ -182,7 +184,7 @@ export function calculateAccountPositions(
                 quantity: 0,
                 averagePurchasePrice: 0,
                 totalInvested: 0,
-                currentPrice: currentPrices[t.ticker] || 0,
+                currentPrice: 0,
                 currentValue: 0,
                 unrealizedGainLoss: 0,
                 unrealizedGainLossPercentage: 0
@@ -194,20 +196,35 @@ export function calculateAccountPositions(
         if (t.type === 'Buy') {
             const newQuantity = pos.quantity + t.quantity;
             const newInvested = pos.totalInvested + t.totalAmount;
-            pos.averagePurchasePrice = newInvested / newQuantity; // This is a simplified weighted average
+            pos.averagePurchasePrice = newQuantity > 0 ? newInvested / newQuantity : 0; // This is a simplified weighted average
             pos.quantity = newQuantity;
             pos.totalInvested = newInvested;
         } else if (t.type === 'Sell') {
             // For sales, we reduce quantity but totalInvested is tricky. 
             // Simplified: we reduce totalInvested proportionally to the average buy price
-            const saleRatio = t.quantity / pos.quantity;
+            const saleRatio = pos.quantity > 0 ? t.quantity / pos.quantity : 0;
             pos.totalInvested -= pos.totalInvested * saleRatio;
             pos.quantity -= t.quantity;
+            if (Math.abs(pos.quantity) < QUANTITY_EPSILON) {
+                pos.quantity = 0;
+                pos.totalInvested = 0;
+            }
         }
     }
 
-    // Final calculations
-    return Object.values(positionsMap)
+    return Object.values(positionsMap).filter(pos => pos.quantity !== 0);
+}
+
+/**
+ * Calculate positions and aggregation for an account. Fully sold holdings are left out.
+ */
+export function calculateAccountPositions(
+    accountId: string,
+    currentPrices: Record<string, number>,
+    /** YYYY-MM-DD — replay the ledger only up to this date (inclusive). Defaults to the whole ledger. */
+    asOfDate?: string
+): AssetPosition[] {
+    return replayPositions(accountId, asOfDate)
     .filter(pos => Object.prototype.hasOwnProperty.call(currentPrices, pos.ticker))
     .map(pos => {
         pos.currentPrice = currentPrices[pos.ticker];
@@ -372,14 +389,10 @@ export function deleteDeposit(accountId: string, depositId: string): boolean {
     return saveDepositRecords(accountId, filtered);
 }
 
-import xirr from 'xirr';
-
 /**
- * Calculate XIRR
+ * Calculate XIRR. Null when it cannot be computed — see solveXirr.
  */
-export function calculateXIRR(transactions: Transaction[], currentValue: number, asOf: Date = new Date()): number {
-    if (transactions.length === 0) return 0;
-
+export function calculateXIRR(transactions: Transaction[], currentValue: number, asOf: Date = new Date()): number | null {
     // XIRR is intentionally stock-only: only Buy/Sell are cashflows and the terminal value is the
     // stock value. Dividend/Fee/Deposit/Withdrawal are excluded so they never leak into the rate.
     const cashflows = transactions
@@ -395,21 +408,15 @@ export function calculateXIRR(transactions: Transaction[], currentValue: number,
         when: asOf
     });
 
-    try {
-        // xirr can throw if it doesn't converge or if there are no negative/positive cashflows
-        return xirr(cashflows);
-    } catch (error) {
-        console.error('XIRR calculation failed:', error);
-        return 0;
-    }
+    return solveXirr(cashflows);
 }
 
 /**
- * Calculate current year XIRR for an account
+ * Calculate current year XIRR for an account. Null when it cannot be computed, including when shares
+ * were already held on Jan 1 but no year-end value was recorded to start from.
  */
-export function calculateCurrentYearXIRR(accountId: string, currentValue: number, asOf: Date = new Date()): number {
-    const transactions = getTransactions(accountId);
-    if (transactions.length === 0) return 0;
+export function calculateCurrentYearXIRR(accountId: string, currentValue: number, asOf: Date = new Date()): number | null {
+    const trades = getTransactions(accountId).filter(t => t.type === 'Buy' || t.type === 'Sell');
 
     const now = new Date(asOf);
     const year = now.getFullYear();
@@ -419,33 +426,21 @@ export function calculateCurrentYearXIRR(accountId: string, currentValue: number
     const annualValues = getAnnualAccountValues(accountId);
     const previousYearValue = annualValues.find(v => v.year === year - 1)?.endValue;
 
-    const firstTransactionYear = Math.min(
-        ...transactions.map(t => new Date(`${t.date}T00:00:00`).getFullYear())
-    );
+    // Trades only: cash deposited the year before the first purchase is not a starting stock value.
+    const tradedBefore = trades.some(t => t.date < `${year}-01-01`);
+    if (previousYearValue === undefined && tradedBefore) return null;
 
-    if (previousYearValue === undefined && firstTransactionYear !== year) {
-        return 0;
-    }
-
-    const startValue = previousYearValue ?? 0;
-
-    const cashflows = transactions
-        .filter(t => t.type === 'Buy' || t.type === 'Sell')
+    const cashflows = trades
         .map(t => ({
             amount: t.type === 'Buy' ? -t.totalAmount : t.totalAmount,
             when: new Date(`${t.date}T00:00:00`)
         }))
         .filter(t => t.when >= startDate && t.when <= endDate);
 
-    cashflows.unshift({ amount: -startValue, when: startDate });
+    if (previousYearValue) cashflows.unshift({ amount: -previousYearValue, when: startDate });
     cashflows.push({ amount: currentValue, when: endDate });
 
-    try {
-        return xirr(cashflows);
-    } catch (error) {
-        console.error('Current year XIRR calculation failed:', error);
-        return 0;
-    }
+    return solveXirr(cashflows);
 }
 
 /**
@@ -504,9 +499,13 @@ function yearsBetween(a: string, b: string): number {
  * snapshot's year. Interest is only credited on Dec 31, so a balance recorded mid-year never
  * includes the current year's interest — accruing from the snapshot date would wipe the interest
  * already earned every time an unchanged balance is recorded. Assumes no deposits during the year.
+ *
+ * A balance dated Dec 31 is taken as already holding the interest credited that day, so it accrues
+ * from the next day; counting its whole year again would book that interest twice.
  */
 function accrualStartDate(balanceDate: string): string {
-    return `${balanceDate.slice(0, 4)}-01-01`;
+    const year = Number(balanceDate.slice(0, 4));
+    return `${balanceDate.slice(5, 10) === '12-31' ? year + 1 : year}-01-01`;
 }
 
 /**
@@ -609,7 +608,7 @@ function valuatePEL(account: SavingsAccount): AccountValuation {
     }
 
     const today = new Date().toISOString().split('T')[0];
-    const fractionOfYear = daysBetween(accrualStartDate(latest.date), today) / 365;
+    const fractionOfYear = Math.max(0, daysBetween(accrualStartDate(latest.date), today) / 365);
 
     // Tax regime
     const openingDate = config.opening_date;
@@ -664,7 +663,7 @@ function valuateLivretA(account: SavingsAccount): AccountValuation {
     }
 
     const today = new Date().toISOString().split('T')[0];
-    const fractionOfYear = daysBetween(accrualStartDate(latest.date), today) / 365;
+    const fractionOfYear = Math.max(0, daysBetween(accrualStartDate(latest.date), today) / 365);
 
     // Livret A is tax-free — rate is already net
     const estimatedValue = latest.balance * (1 + config.current_rate * fractionOfYear);
@@ -852,21 +851,12 @@ export class MissingPricesError extends Error {
 }
 
 /**
- * Tickers an account needs a live price for. Deliberately Buy/Sell only, matching exactly what
- * `calculateAccountPositions` prices: Deposit/Withdrawal carry an empty ticker, and a Dividend or
- * Fee on a since-liquidated holding would otherwise demand a price nothing consumes — either way
- * tripping the missing-price guard over a ticker no valuation depends on.
+ * Tickers an account needs a live price for: exactly the holdings `calculateAccountPositions` prices.
+ * A sold share, or a Dividend or Fee on one, would otherwise demand a price nothing consumes, and a
+ * delisted ticker would trip the missing-price guard over a ticker no valuation depends on.
  */
 export function getPricedTickers(accountId: string): string[] {
-    const transactions = getTransactions(accountId);
-    return Array.from(
-        new Set(
-            transactions
-                .filter(t => t.type === 'Buy' || t.type === 'Sell')
-                .map(t => t.ticker)
-                .filter(Boolean)
-        )
-    );
+    return replayPositions(accountId).map(p => p.ticker).filter(Boolean);
 }
 
 /**
@@ -920,8 +910,9 @@ export interface HistoricalAccountRecord {
     totalInvested: number;
     currentValue: number;
     totalGainLoss: number;
-    xirr: number;
-    currentYearXirr: number;
+    /** Null when not computable. Records written before 2026-12-22 hold 0 instead. */
+    xirr: number | null;
+    currentYearXirr: number | null;
     /** Reconstructed after the fact from the ledger + historical closes, not snapshotted by the cron. */
     backfilled?: boolean;
 }
@@ -964,22 +955,9 @@ export async function storeHistoricalAssetsValues(): Promise<{
     timestamp: string;
 }> {
     const accounts = getAllSavingsAccounts();
-    const transactionsByAccount = accounts.map(account => ({
-        accountId: account.id,
-        transactions: getTransactions(account.id)
-    }));
+    const allTickers = Array.from(new Set(accounts.flatMap(account => getPricedTickers(account.id))));
+    const currentPrices = await fetchPricesOrThrow(allTickers);
 
-    const allTickers = Array.from(
-        new Set(transactionsByAccount.flatMap(entry => entry.transactions.map(t => t.ticker).filter(Boolean)))
-    );
-
-    const { fetchCurrentPrices } = await import('./finance');
-    const currentPrices = await fetchCurrentPrices(allTickers);
-    const missingTickers = findMissingTickerPrices(allTickers, currentPrices);
-    if (missingTickers.length > 0) {
-        throw new Error(`Aborting historical asset storage: missing market prices for ${missingTickers.length} ticker(s): ${missingTickers.join(', ')}`);
-    }
-    
     interface AggregatedAsset {
         isin: string;
         ticker: string;
@@ -991,8 +969,8 @@ export async function storeHistoricalAssetsValues(): Promise<{
     
     const aggregated: Record<string, AggregatedAsset> = {};
 
-    transactionsByAccount.forEach(entry => {
-        const positions = calculateAccountPositions(entry.accountId, currentPrices);
+    accounts.forEach(account => {
+        const positions = calculateAccountPositions(account.id, currentPrices);
         positions.forEach(pos => {
             const key = pos.isin || pos.ticker;
             if (!key) return;
@@ -1053,23 +1031,17 @@ export async function storeHistoricalAssetsValues(): Promise<{
 }
 
 /**
- * Store current account values to historical records
+ * Store current account values to historical records. PEA only: the figures come from the transaction
+ * ledger, so any other account type would be recorded as worth 0.
  * Returns the number of accounts stored and the timestamp
  */
 export async function storeHistoricalAccountsValues(): Promise<{
     accountCount: number;
     timestamp: string;
 }> {
-    const accounts = getAllSavingsAccounts();
-    const allTransactions = accounts.flatMap(account => getTransactions(account.id));
-    const allTickers = Array.from(new Set(allTransactions.map(t => t.ticker).filter(Boolean)));
-
-    const { fetchCurrentPrices } = await import('./finance');
-    const currentPrices = await fetchCurrentPrices(allTickers);
-    const missingTickers = findMissingTickerPrices(allTickers, currentPrices);
-    if (missingTickers.length > 0) {
-        throw new Error(`Aborting historical account storage: missing market prices for ${missingTickers.length} ticker(s): ${missingTickers.join(', ')}`);
-    }
+    const accounts = getAllSavingsAccounts().filter(account => account.type === 'PEA');
+    const allTickers = Array.from(new Set(accounts.flatMap(account => getPricedTickers(account.id))));
+    const currentPrices = await fetchPricesOrThrow(allTickers);
 
     ensureDirectoryExists(HISTORICAL_ACCOUNTS_DIR);
     const timestamp = new Date().toISOString();

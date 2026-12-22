@@ -39,7 +39,8 @@ export function ensureDirectoryExists(dirPath: string): void {
   }
 }
 
-// Read JSON file with error handling
+// Read JSON file. A missing file gives the default; an unreadable one throws. Returning the default
+// there would value the account at 0, and the next read-modify-write would overwrite the whole file.
 export function readJsonFile<T>(filePath: string, defaultValue: T): T {
   try {
     if (fs.existsSync(filePath)) {
@@ -51,7 +52,7 @@ export function readJsonFile<T>(filePath: string, defaultValue: T): T {
     return defaultValue;
   } catch (error) {
     logToFile('ERROR', `Error reading JSON file ${filePath}`, error);
-    return defaultValue;
+    throw new Error(`Unreadable data file ${filePath}`, { cause: error });
   }
 }
 

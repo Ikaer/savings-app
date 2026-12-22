@@ -138,7 +138,7 @@ async function main() {
     }
 
     const fmt = (r: HistoricalAccountRecord) =>
-        `${r.timestamp.slice(0, 10)}  invested ${r.totalInvested.toFixed(2).padStart(10)}  value ${r.currentValue.toFixed(2).padStart(10)}  xirr ${(r.xirr * 100).toFixed(2).padStart(7)}%`;
+        `${r.timestamp.slice(0, 10)}  invested ${r.totalInvested.toFixed(2).padStart(10)}  value ${r.currentValue.toFixed(2).padStart(10)}  xirr ${r.xirr === null ? '—' : `${(r.xirr * 100).toFixed(2)}%`}`;
 
     out(`\n${records.length} day(s) to add:`);
     records.slice(0, 3).forEach(r => out(`  ${fmt(r)}`));

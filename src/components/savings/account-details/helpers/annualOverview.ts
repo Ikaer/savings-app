@@ -37,7 +37,8 @@ export function buildAnnualOverviewRows({
 
   return years.map(year => ({
     year,
-    endValue: valueMap[year] ?? (year === currentYear ? currentValue : undefined),
+    // Same precedence as buildAnnualXirr: live value first for the current year.
+    endValue: (year === currentYear ? currentValue : undefined) ?? valueMap[year],
     xirr: xirrMap[year]
   }));
 }

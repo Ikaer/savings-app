@@ -50,11 +50,12 @@ export function registerAccountTools(server: McpServer): void {
                 'dividend summary. Other account types return the unified valuation only, flagged ' +
                 '`isEstimated` when the value is projected forward from the last recorded balance. ' +
                 'State these caveats when you quote the PEA figures: XIRR covers Buy/Sell only — ' +
-                'dividends, fees and deposits are excluded from the rate, and 0 means the solver did ' +
-                'not converge, not a flat return; cost basis is a weighted average reduced ' +
+                'dividends, fees and deposits are excluded from the rate, and null means it is not ' +
+                'computable (0 is a genuine flat return); cost basis is a weighted average reduced ' +
                 'proportionally on each sale, not per-lot, so realised gains are approximate; and ' +
                 '`valuation.totalContributed` folds in uninvested cash (dividends included, floored ' +
-                'at zero), so it runs above deposits alone and dampens the reported gain %.',
+                'at zero), so it runs above deposits alone; ' +
+                'the reported gain % is measured on the stocks only.',
             inputSchema: {
                 account: z.string().describe('Account id, or its name (e.g. "PEA" or "Livret A")'),
                 include: z

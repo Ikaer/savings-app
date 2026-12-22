@@ -85,7 +85,8 @@ export function registerHistoryTools(server: McpServer): void {
             title: 'Get account history',
             description:
                 'Historical time series for one account: invested amount, current value, gain/loss, ' +
-                'lifetime XIRR and current-year XIRR at each snapshot, oldest first. PEA only — the ' +
+                'lifetime XIRR and current-year XIRR at each snapshot, oldest first. A null XIRR is not ' +
+                'computable; snapshots before 2026-12-22 hold 0 in that case. PEA only — the ' +
                 'snapshot task derives these from the transaction ledger, which no other account type has. ' +
                 'For the value history of any other account type, use get_balances.',
             inputSchema: {
@@ -99,8 +100,8 @@ export function registerHistoryTools(server: McpServer): void {
         },
         async ({ account: reference, from, to, granularity: grain, limit: max }) => {
             const account = resolveAccount(reference);
-            // The snapshot task records zeros for every non-PEA account, so this
-            // series is meaningless for them — send callers to the real data.
+            // The snapshot task only covers PEA accounts (and used to record zeros for
+            // the others), so this series is meaningless for them — send callers to the real data.
             requireAccountType(
                 account,
                 ['PEA'],

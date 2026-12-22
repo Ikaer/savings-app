@@ -5,6 +5,7 @@ import {
     deleteDeposit,
     getSavingsAccount
 } from '@/lib/savings';
+import { isIsoDate, toAmount } from '@/lib/validation';
 import { DepositRecord } from '@/models/savings';
 
 export default function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -27,17 +28,19 @@ export default function handler(req: NextApiRequest, res: NextApiResponse) {
     if (req.method === 'POST' || req.method === 'PUT') {
         const deposit = req.body as Partial<DepositRecord>;
 
-        if (!deposit.id || !deposit.deposit_date || deposit.deposit_amount === undefined) {
-            return res.status(400).json({ error: 'Missing required fields: id, deposit_date, deposit_amount' });
+        const amount = toAmount(deposit.deposit_amount);
+        const currentValue = toAmount(deposit.current_value ?? deposit.deposit_amount);
+        if (!deposit.id || !isIsoDate(deposit.deposit_date) || amount === undefined || currentValue === undefined) {
+            return res.status(400).json({ error: 'Missing or invalid fields: id, deposit_date, deposit_amount' });
         }
 
         const record: DepositRecord = {
             id: deposit.id,
             deposit_date: deposit.deposit_date,
-            deposit_amount: Number(deposit.deposit_amount),
+            deposit_amount: amount,
             strategy: deposit.strategy || '',
             lock_end_date: deposit.lock_end_date || '',
-            current_value: Number(deposit.current_value ?? deposit.deposit_amount),
+            current_value: currentValue,
             value_date: deposit.value_date || deposit.deposit_date,
         };
 

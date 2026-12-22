@@ -1,4 +1,4 @@
-import xirr from 'xirr';
+import { solveXirr } from '@/lib/xirr';
 import { Transaction, AnnualAccountValue } from '@/models/savings';
 
 interface AnnualXirrPoint {
@@ -17,9 +17,11 @@ export function buildAnnualXirr({
   annualValues,
   currentValue
 }: BuildAnnualXirrParams): AnnualXirrPoint[] {
-  if (transactions.length === 0) return [];
+  // Trades only: cash deposited before the first purchase must not start the series a year early.
+  const trades = transactions.filter(t => t.type === 'Buy' || t.type === 'Sell');
+  if (trades.length === 0) return [];
 
-  const parsedTransactions = [...transactions]
+  const parsedTransactions = trades
     .map(t => ({ ...t, dateObj: new Date(`${t.date}T00:00:00`) }))
     .sort((a, b) => a.dateObj.getTime() - b.dateObj.getTime());
 
@@ -33,8 +35,8 @@ export function buildAnnualXirr({
   const results: AnnualXirrPoint[] = [];
 
   for (let year = firstYear; year <= currentYear; year += 1) {
-    const fallbackCurrentValue = year === currentYear ? currentValue : undefined;
-    const endValue = annualValueMap[year] ?? fallbackCurrentValue;
+    // The live value wins for the current year: a value recorded in it is only a past checkpoint.
+    const endValue = (year === currentYear ? currentValue : undefined) ?? annualValueMap[year];
     if (endValue === undefined) continue;
 
     const startDate = new Date(year, 0, 1);
@@ -45,23 +47,17 @@ export function buildAnnualXirr({
     if (startValue === undefined) continue;
 
     const cashflows = parsedTransactions
-      .filter(t => (t.type === 'Buy' || t.type === 'Sell') && t.dateObj >= startDate && t.dateObj <= endDate)
+      .filter(t => t.dateObj >= startDate && t.dateObj <= endDate)
       .map(t => ({
         amount: t.type === 'Buy' ? -t.totalAmount : t.totalAmount,
         when: t.dateObj
       }));
 
-    cashflows.unshift({ amount: -startValue, when: startDate });
+    if (startValue) cashflows.unshift({ amount: -startValue, when: startDate });
     cashflows.push({ amount: endValue, when: endDate });
 
-    try {
-      const value = xirr(cashflows);
-      if (Number.isFinite(value)) {
-        results.push({ year, value });
-      }
-    } catch (error) {
-      // Skip years where XIRR fails to converge or lacks cashflows
-    }
+    const value = solveXirr(cashflows);
+    if (value !== null) results.push({ year, value });
   }
 
   return results;

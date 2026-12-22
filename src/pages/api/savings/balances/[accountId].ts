@@ -4,6 +4,7 @@ import {
     addBalanceRecord,
     getSavingsAccount
 } from '@/lib/savings';
+import { isIsoDate, toAmount } from '@/lib/validation';
 import { BalanceRecord } from '@/models/savings';
 
 export default function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -26,11 +27,12 @@ export default function handler(req: NextApiRequest, res: NextApiResponse) {
     if (req.method === 'POST') {
         const { date, balance } = req.body as Partial<BalanceRecord>;
 
-        if (!date || balance === undefined || balance === null) {
-            return res.status(400).json({ error: 'Missing date or balance' });
+        const amount = toAmount(balance);
+        if (!isIsoDate(date) || amount === undefined) {
+            return res.status(400).json({ error: 'Missing or invalid date or balance' });
         }
 
-        const record: BalanceRecord = { date, balance: Number(balance) };
+        const record: BalanceRecord = { date, balance: amount };
         const success = addBalanceRecord(accountId, record);
 
         if (!success) {
