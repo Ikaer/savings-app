@@ -8,7 +8,7 @@ This file contains instructions for GitHub Copilot to understand the Savings Tra
 
 ## Project Overview
 
-Savings Tracker is a personal finance tracking and management app built with Next.js 14, TypeScript, and deployed via Docker on a Synology NAS. It tracks multiple account types (PEA, Compte Courant, PEL, Livret A, Assurance Vie, Intéressement), portfolio performance with XIRR calculations, and historical wealth data.
+Savings Tracker is a personal finance tracking and management app built with Next.js 15, TypeScript, and deployed via Docker on a Synology NAS. It tracks multiple account types (PEA, Compte Courant, PEL, Livret A, Assurance Vie, Intéressement), portfolio performance with XIRR calculations, and historical wealth data.
 
 ## Architecture & Patterns
 
@@ -72,7 +72,7 @@ import { SavingsAccount, AccountType } from '@/models/savings';
 
 ## Technology Stack
 
-- **Frontend**: Next.js 14.0.0, React, TypeScript
+- **Frontend**: Next.js 15.5 (Pages Router), React 18, TypeScript
 - **Charts**: Recharts
 - **Finance**: xirr (XIRR calculations), yahoo-finance2 (market prices)
 - **Styling**: CSS Modules with typed-css-modules

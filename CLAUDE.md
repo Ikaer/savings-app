@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Personal finance tracker (single-user) built with **Next.js 14 (Pages Router)** + TypeScript. Tracks French savings/investment accounts (PEA, Compte Courant, PEL, Livret A, Assurance-Vie, Intéressement), computes valuations and XIRR, and snapshots historical wealth. There is **no database** — all state is JSON files on disk.
+Personal finance tracker (single-user) built with **Next.js 15 (Pages Router, React 18)** + TypeScript. Tracks French savings/investment accounts (PEA, Compte Courant, PEL, Livret A, Assurance-Vie, Intéressement), computes valuations and XIRR, and snapshots historical wealth. There is **no database** — all state is JSON files on disk.
 
 ## Commands
 
